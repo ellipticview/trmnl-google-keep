@@ -66,25 +66,27 @@ Click on the Element Picker:
 
 ![element picker](images/element-picker.png).
 
-Hover over the **pin** in the top-right of the window to find the relevant HTML for the pin. It should look like this:
+Hover over the **pin** in the top-right of the window to find the relevant HTML for the pin. It looks like this:
 
 ```
 <div role="button"
-class="Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe IZ65Hb-nQ1Faf VIpgJd-LgbsSe"
+class="Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe VIpgJd-LgbsSe nQ1Faf INgbqf-LgbsSe"
 tabindex="0"
-style="user-select: none;"
-data-tooltip-text="Pin note"
-aria-label="Pin note" aria-pressed="false">
+style="-webkit-user-select: none;"
+data-tooltip-text="Pin"
+aria-label="Pin" aria-pressed="false">
 </div>
 ```
-On a longer list with a scroll bar it looks like this:
+When pinned (or on longer lists) it includes `K4efff`:
 
 ```
 <div role="button"
-class="Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe IZ65Hb-nQ1Faf VIpgJd-LgbsSe K4efff"
-tabindex="0" style="user-select: none;" data-tooltip-text="Unpin note" aria-label="Unpin note" aria-pressed="true"></div>
+class="Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe VIpgJd-LgbsSe nQ1Faf INgbqf-LgbsSe K4efff"
+tabindex="0" style="-webkit-user-select: none;" data-tooltip-text="Unpin" aria-label="Unpin" aria-pressed="true"></div>
 ```
-So we can conclude that the class name can vary, but starts with the same string.
+The pin button can be targeted via `.nQ1Faf`, `.IZ65Hb-nQ1Faf` or `[aria-label="Pin"]` / `[aria-label="Unpin"]`. Its parent (`div.IZ65Hb-ma6Yeb-qwU8Me-INgbqf`) is the right-hand group of the modal header toolbar; the custom button is inserted there as a sibling so Keep's own flex layout positions it next to the pin.
+
+Note: do **not** reuse Keep's `Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe VIpgJd-LgbsSe …` icon-button classes on the injected element. Their stylesheet sets `pointer-events: none` and `opacity: 0.71` on the element, which makes an externally added button render greyed out and swallow no clicks. The script ships its own `.custom-trmnl-button` styles instead.
 
 Find the div a few levels up that surrounds the modal edit window. It will look like this:
 

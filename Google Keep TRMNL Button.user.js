@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Keep TRMNL Button
 // @namespace    http://tampermonkey.net/
-// @version      0.2
+// @version      0.4
 // @description  Adds a custom button to Google Keep edit modal
 // @author       Your Name
 // @match        https://keep.google.com/*
@@ -15,6 +15,11 @@
   const WEBHOOK_URL =
     "https://usetrmnl.com/api/custom_plugins/5d3e5a26-a32b-40dc-9c58-9a95fef90df7";
   const MODAL_SELECTOR = ".VIpgJd-TUo6Hb";
+  // The pin button in the modal header. The class names change over time, the
+  // aria-label is the most stable hook.
+  const PIN_SELECTOR =
+    '.nQ1Faf, .IZ65Hb-nQ1Faf, div[role="button"][aria-label="Pin"], div[role="button"][aria-label="Unpin"], div[role="button"][aria-label="Pin note"], div[role="button"][aria-label="Unpin note"]';
+  const BUTTON_CLASS = "custom-trmnl-button";
 
   // Function to highlight the selected modal window. Helpful during debugging.
   function highlightModal(modal) {
@@ -41,7 +46,7 @@
 
     // Find all list item text elements within the modal
     const items = Array.from(
-      modal.querySelectorAll(".MPu53c .IZ65Hb-vIzZGf-L9AdLc-haAclf p"),
+      modal.querySelectorAll(".MPu53c .IZ65Hb-vIzZGf-L9AdLc-haAclf p, .MPu53c p"),
     )
       .map((item) => item.textContent.trim()) // Extract and trim text content
       .filter((itemText) => itemText); // Remove empty items
@@ -89,64 +94,114 @@
     });
   }
 
+  // Add the stylesheet once. Keep's own icon-button classes are deliberately NOT
+  // reused: they set `pointer-events: none` and `opacity: .71` on the element,
+  // which makes an externally added button look greyed out and unclickable.
+  function injectStyles() {
+    if (document.getElementById("trmnl-button-styles")) return;
+    const style = document.createElement("style");
+    style.id = "trmnl-button-styles";
+    style.textContent = `
+      .${BUTTON_CLASS} {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        flex: 0 0 auto;
+        border-radius: 50%;
+        cursor: pointer;
+        pointer-events: auto;
+        opacity: 1;
+        user-select: none;
+      }
+      .${BUTTON_CLASS}:hover {
+        background-color: rgba(60, 64, 67, 0.12);
+      }
+      .${BUTTON_CLASS}:focus-visible {
+        outline: 2px solid #1a73e8;
+        outline-offset: 1px;
+      }
+      .${BUTTON_CLASS} img {
+        width: 20px;
+        height: 20px;
+        display: block;
+        pointer-events: none;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
   // Function to create the custom button
   function createCustomButton() {
     const button = document.createElement("div");
-    button.role = "button";
-    button.className =
-      "Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe IZ65Hb-nQ1Faf VIpgJd-LgbsSe custom-trmnl-button";
-    button.tabIndex = "0";
-    button.style.userSelect = "none";
-    button.style.display = "inline-flex";
-    button.style.marginRight = "8px";
-    button.style.position = "absolute";
-    button.style.right = "32px";
-    button.setAttribute("data-tooltip-text", "Display on TRMNL");
+    button.setAttribute("role", "button");
+    button.className = BUTTON_CLASS;
+    button.tabIndex = 0;
     button.setAttribute("aria-label", "Display on TRMNL");
+    button.setAttribute("data-tooltip-text", "Display on TRMNL");
+    button.title = "Display on TRMNL";
 
     // Add the icon
     const icon = document.createElement("img");
     icon.src = "https://usetrmnl.com/images/favicons/favicon-32x32.png";
-    icon.style.margin = "6px";
+    icon.alt = "TRMNL";
+    icon.draggable = false;
     button.appendChild(icon);
 
     // Add click event listener
-    button.addEventListener("click", function () {
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
       const items = getListItems();
       sendToWebhook(items);
+    });
+
+    // Keyboard support, since the button is focusable
+    button.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        button.click();
+      }
     });
 
     return button;
   }
 
-  // Function to insert the button
-  function insertButton() {
+  // Keep renders the modal once and reuses it, so "hidden" means display:none.
+  function getOpenModal() {
     const modal = document.querySelector(MODAL_SELECTOR);
-    if (modal) {
-      const pinButton = modal.querySelector(
-        'div[class^="Q0hgme-LgbsSe Q0hgme-Bz112c-LgbsSe IZ65Hb-nQ1Faf VIpgJd-LgbsSe"]',
-      );
-      if (pinButton && !modal.querySelector(".custom-trmnl-button")) {
-        const buttonContainer = pinButton.parentElement;
-        if (buttonContainer) {
-          buttonContainer.style.position = "relative";
-          const customButton = createCustomButton();
-          buttonContainer.appendChild(customButton);
-        }
-      }
-    }
+    if (!modal || modal.style.display === "none") return null;
+    const rect = modal.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 ? modal : null;
   }
 
+  // Function to insert the button
+  function insertButton() {
+    const modal = getOpenModal();
+    if (!modal || modal.querySelector("." + BUTTON_CLASS)) return;
+
+    const pinButton = modal.querySelector(PIN_SELECTOR);
+    if (!pinButton) return;
+
+    // The pin button lives in the right-hand toolbar group of the header.
+    // Inserting it there lets Keep's own flex layout place the button next to
+    // the pin; an absolutely positioned overlay would not receive clicks.
+    const buttonContainer = pinButton.parentElement;
+    if (!buttonContainer) return;
+
+    injectStyles();
+    buttonContainer.insertBefore(createCustomButton(), pinButton);
+  }
+
+  // Insert button immediately if a modal is already open
+  insertButton();
+
   // Create and insert the button when a note is opened
-  const observer = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => {
-      if (mutation.addedNodes.length) {
-        const modal = document.querySelector(MODAL_SELECTOR);
-        if (modal) {
-          insertButton();
-        }
-      }
-    });
+  const observer = new MutationObserver(() => {
+    insertButton();
   });
 
   // Start observing the document body for changes
